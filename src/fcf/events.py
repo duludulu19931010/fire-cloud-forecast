@@ -67,4 +67,9 @@ def plan_ended(cfg, keys, now, min_wait=3600, max_age=3 * 86400):
 
 
 def path_keys(site, az):
-    return [key(*(geo.snap(v) for v in geo.dest(site["lat"], site["lon"], az, u))) for u in scoring.US[1:]]
+    """沿太陽方位的取樣點(對應 scoring.US[1:])。≥200 km 的遠點用 0.5° 格,不同站點更容易共用同一格 → 少打 API。"""
+    out = []
+    for u in scoring.US[1:]:
+        step = 0.25 if u < 200 else 0.5
+        out.append(key(*(geo.snap(v, step) for v in geo.dest(site["lat"], site["lon"], az, u))))
+    return out

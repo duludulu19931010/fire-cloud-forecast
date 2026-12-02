@@ -373,16 +373,19 @@ def finalize(r, kind, lead, calib, site, ens=None):
 
 
 # ───────────────────────── 每小時更新 ─────────────────────────
-def update(out, now=None, base_weights=None):
+def update(out, now=None, base_weights=None, labels_path=None):
     now = now or datetime.now(timezone.utc).timestamp()
-    hist = list(store.read_ndjson(os.path.join(out, "history")))
     truth_rows = {}
     for r in store.read_ndjson(os.path.join(out, "truth")):
         truth_rows[(r["site"], r["kind"], r["date"])] = r
     truth_rows = list(truth_rows.values())
-    labels = read_labels(os.path.join(out, "labels.csv"))
+    labels = read_labels(labels_path or os.path.join(out, "labels.csv"))
     old = store.load_json(os.path.join(out, "model", "calibration.json"), {})
-    new = {"updated": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes")}
+    sig = [len(truth_rows), len(labels), sum(labels.values())]               # 沒有新真值/新回報 → 結果不會變,省掉每小時重算
+    if old.get("_sig") == sig and os.path.exists(os.path.join(out, "REPORT.md")):
+        return old, store.load_json(os.path.join(out, "model", "report.json"), {})
+    hist = list(store.read_ndjson(os.path.join(out, "history")))
+    new = {"updated": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="minutes"), "_sig": sig}
     report = {}
 
     # 偵測器與來源可信度(全域)

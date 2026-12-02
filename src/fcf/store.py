@@ -2,6 +2,8 @@
 import glob
 import json
 import os
+import re
+from datetime import datetime, timezone
 
 
 def read_ndjson(d):
@@ -37,3 +39,13 @@ def load_json(path, default=None):
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+def prune_months(d, keep_months, now):
+    """刪除 d 底下早於 keep_months 個月的 YYYY-MM.ndjson(其他檔名如 backfill.ndjson 不動)。"""
+    t = datetime.fromtimestamp(now, timezone.utc)
+    limit = t.year * 12 + t.month - keep_months
+    for path in glob.glob(os.path.join(d, "*.ndjson")):
+        m = re.fullmatch(r"(\d{4})-(\d{2})\.ndjson", os.path.basename(path))
+        if m and int(m.group(1)) * 12 + int(m.group(2)) < limit:
+            os.remove(path)

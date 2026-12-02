@@ -10,14 +10,26 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from fcf import astro, backfill, events, fetch, geo, learn, meteoblue, mock, obs, run, sat, scoring, store, truth  # noqa: E402
+sys.path.insert(0, os.path.dirname(__file__))
+import fakes  # noqa: E402
+from fcf import astro, backfill, events, fetch, geo, labels, learn, meteoblue, obs, run, sat, scoring, sites, store, truth  # noqa: E402
 from fcf.fetch import V_PATH, V_SITE  # noqa: E402
 
-with open(os.path.join(os.path.dirname(__file__), "..", "config", "sites.json"), encoding="utf-8") as _f:
-    CFG = json.load(_f)
-BALI = next(s for s in CFG["sites"] if s["id"] == "bali")
 W = {"ecmwf_ifs025": .4, "icon_seamless": .3, "gfs_seamless": .3}
 NOW = datetime(2026, 11, 17, 8, 0, tzinfo=timezone.utc).timestamp()
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+TEST_SITES = [
+    {"id": "bali", "name": "八里左岸", "lat": 25.1535, "lon": 121.4300, "elev": 5, "types": ["sunset"]},
+    {"id": "tamsui", "name": "淡水漁人碼頭", "lat": 25.1836, "lon": 121.4105, "elev": 5, "types": ["sunset"]},
+    {"id": "sanxiantai", "name": "三仙台", "aliases": ["台東三仙台"], "lat": 23.1213, "lon": 121.4140, "elev": 5, "types": ["sunrise"]},
+    {"id": "alishan_shizhuo", "name": "石棹", "lat": 23.4900, "lon": 120.7250, "elev": 1600, "types": ["sea_of_clouds", "ryuli"],
+     "light": 1.0, "base": [23.48, 120.45]},
+    {"id": "qingjing", "name": "清境農場", "lat": 24.0594, "lon": 121.1625, "types": ["sea_of_clouds", "ryuli"],      # 沒給海拔 → 由 DEM 補齊
+     "light": 0.7, "base": [23.96, 120.97]},
+]
+TEST_CFG = {"tz_offset": 8, "models": W, "sites": TEST_SITES, "sat": {"enabled": True}, "charts_top": 3,
+            "ensemble": {"enabled": True, "max_events": 2, "min_score": 15, "thr": 40}}
+BALI = TEST_SITES[0]
 
 
 # ───────────────────────── 天文 / 幾何 / 評分 ─────────────────────────
@@ -42,7 +54,7 @@ class Geo(unittest.TestCase):
 
 
 def glow_pts(sc, with_air=True):
-    om = mock.MockOpenMeteo(NOW, sc)
+    om = fakes.MockOpenMeteo(NOW, sc)
     ev = astro.day_events(date(2026, 11, 18), BALI["lat"], BALI["lon"], 8)
     az = astro.sun_pos(ev["sunset"], BALI["lat"], BALI["lon"])[1]
     k0, ks = events.key(BALI["lat"], BALI["lon"]), events.path_keys(BALI, az)
@@ -79,7 +91,7 @@ class Scoring(unittest.TestCase):
         self.assertIn("meteoblue", r["models"])
 
     def test_ensemble_members(self):
-        om = mock.MockOpenMeteo(NOW, self.good)
+        om = fakes.MockOpenMeteo(NOW, self.good)
         ev, az, _ = glow_pts(self.good)
         ks = [events.key(BALI["lat"], BALI["lon"])] + events.path_keys(BALI, az)
         data = om.get_ens(ks)
@@ -196,6 +208,7 @@ class Sat(unittest.TestCase):
 import bz2  # noqa: E402
 import io  # noqa: E402
 import struct  # noqa: E402
+import urllib.error  # noqa: E402
 import urllib.parse  # noqa: E402
 
 REAL = {"sub_lon": 140.7, "cfac": 20466275, "lfac": 20466275, "coff": 2750.5, "loff": 2750.5, "rs": 42164.0, "req": 6378.137, "rpol": 6356.7523}
@@ -496,6 +509,31 @@ class Learn(unittest.TestCase):
 
 
 # ───────────────────────── 觀測型真值 ─────────────────────────
+class FakeHS:
+    truth_bbox = (21.0, 117.0, 26.5, 124.5)
+
+    def __init__(self):
+        self.bboxes = []
+
+    def scene(self, t, want_visible=True, bbox=None, **kw):
+        self.bboxes.append(bbox)
+        return scene()
+
+
+def write_cfg(d, cfg=None):
+    p = os.path.join(d, "sites.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(cfg or TEST_CFG, f, ensure_ascii=False)
+    return p
+
+
+def mkdtemp(case):
+    d = tempfile.mkdtemp()
+    case.addCleanup(shutil.rmtree, d, True)
+    return d
+
+
+# ───────────────────────── 觀測型真值 ─────────────────────────
 class Truth(unittest.TestCase):
     def test_sea_truth_rules(self):
         smp = lambda *sc, ws=2.0: [{"ts": 100 + i, "score": s, "ws": ws} for i, s in enumerate(sc)]
@@ -504,69 +542,266 @@ class Truth(unittest.TestCase):
         self.assertEqual(truth.sea_truth(smp(90, 90, 90, ws=9.0), "ryuli", 0, 1000)["y"], 0)    # 風太大 → 琉璃光不成立
         self.assertIsNone(truth.sea_truth([], "ryuli", 0, 1000))
 
-    def test_build_from_logged_stations_and_fake_satellite(self):
-        d = tempfile.mkdtemp()
+    def test_build_uses_truth_bbox_event_time_temperature_and_deadline(self):
+        d = mkdtemp(self)
         now = datetime(2026, 11, 17, 13, 0, tzinfo=timezone.utc).timestamp()
-        sea_site = next(s for s in CFG["sites"] if s["id"] == "alishan_shizhuo")
+        sea_site = TEST_SITES[3]
         e = events._event(sea_site, "sea_of_clouds", date(2026, 11, 17), 8)
         store.append_ndjson(os.path.join(d, "obs", "m.ndjson"),
                             [{"ts": int(e["t0"] + 1800 * i), "site": "alishan_shizhuo", "score": 85.0, "ws": 1.0} for i in range(4)])
-
-        class FakeHS:
-            def scene(self, t, want_visible=True): return scene()
-        gl = events._event(BALI, "sunset", date(2026, 11, 17), 8)
-        rows = truth.build(CFG, now, d, {("alishan_shizhuo", "sea_of_clouds", "2026-11-17"), ("bali", "sunset", "2026-11-17")},
-                           FakeHS(), lambda s: 299.0, None)
+        hs, temps = FakeHS(), []
+        keys = {("alishan_shizhuo", "sea_of_clouds", "2026-11-17"), ("bali", "sunset", "2026-11-17")}
+        rows = truth.build(TEST_CFG, now, d, keys, hs, lambda s, ts=None: temps.append(ts) or 299.0, None)
         by = {r["kind"]: r for r in rows}
-        self.assertEqual(by["sea_of_clouds"]["src"], "cwa")
-        self.assertEqual(by["sea_of_clouds"]["y"], 1)
+        self.assertEqual((by["sea_of_clouds"]["src"], by["sea_of_clouds"]["y"]), ("cwa", 1))
         self.assertEqual(by["sunset"]["src"], "sat")
-        self.assertIn("red_frac", by["sunset"]["ev"])
+        self.assertTrue(hs.bboxes and all(b == FakeHS.truth_bbox for b in hs.bboxes))           # 真值只讀縮小範圍(1 段)
+        self.assertEqual(temps, [events._event(BALI, "sunset", date(2026, 11, 17), 8)["ref"]])  # 用「事件當時」的地面溫度
         self.assertEqual(truth.row_y(by["sunset"], {"ratio_thr": 1.4, "tau": 0.4}), 1)
-        self.assertEqual(truth.row_y(by["sunset"], {"ratio_thr": 2.0, "tau": 1.01}), 0)           # 重新判定用的是存下來的證據
+        self.assertEqual(truth.row_y(by["sunset"], {"ratio_thr": 2.0, "tau": 1.01}), 0)          # 重新判定用的是存下來的證據
+        import time as _t
+        d2 = mkdtemp(self)
+        self.assertEqual(truth.build(TEST_CFG, now, d2, {("bali", "sunset", "2026-11-17")}, FakeHS(), None, None, _t.time() - 1), [])  # 預算用完 → 留給下一輪
+
+    def test_peak_slots_are_few_and_on_the_10_minute_grid(self):
+        s = truth.peak_slots("sunset", 1000000.0)
+        self.assertEqual(len(s), 3)
+        self.assertTrue(all(x % 600 == 0 for x in s))
+
+    def test_relaxed_station_pairing_for_low_hills(self):
+        site = {"lat": 25.0, "lon": 121.5, "elev": 600.0}
+        st = {"p": {"id": "p", "lat": 25.01, "lon": 121.5, "alt": 650.0, "T": 15.0, "RH": 70.0, "ws": 2.0},
+              "v1": {"id": "v1", "lat": 25.05, "lon": 121.5, "alt": 250.0, "T": 19.0, "RH": 85.0},
+              "v2": {"id": "v2", "lat": 25.06, "lon": 121.5, "alt": 200.0, "T": 19.5, "RH": 99.0}}
+        smp = obs.sea_sample(site, st)
+        self.assertIsNotNone(smp)                                  # 舊規則要求谷地比站點低 500 m,低矮山丘永遠配不到
+        self.assertEqual(smp["st"][0], "v2")                       # 取最近 3 站中最濕的谷地站
+        self.assertGreaterEqual(smp["score"], 50)
+        self.assertIsNone(obs.sea_sample(dict(site, elev=None), st))
+
+
+# ───────────────────────── 景點清單 / 設定 ─────────────────────────
+class Sites(unittest.TestCase):
+    SPOTS = os.path.join(ROOT, "config", "spots.csv")
+
+    def test_real_spot_list(self):
+        ss = sites.load_sites(self.SPOTS)
+        self.assertTrue(80 <= len(ss) < 160)                       # 160 列合併重複地點
+        self.assertEqual(len({s["id"] for s in ss}), len(ss))
+        for s in ss:
+            self.assertTrue(s["types"] and set(s["types"]) <= set(events.KINDS))
+            if {"sea_of_clouds", "ryuli"} & set(s["types"]):
+                self.assertTrue(len(s["base"]) == 2 and 0 < s["light"] <= 1)
+        self.assertTrue(any(len(s["types"]) >= 2 for s in ss))     # 同一地點多個類別被合併
+        s, _ = sites.resolve(ss, "三仙台")
+        self.assertIsNotNone(s)
+
+    def test_config_builds_sites_from_csv(self):
+        cfg = run.load_config(os.path.join(ROOT, "config", "sites.json"))
+        self.assertGreater(len(cfg["sites"]), 80)
+        self.assertEqual(cfg["tz_offset"], 8)
+
+    def test_merge_by_distance_name_by_rank_aliases_and_overrides(self):
+        d = mkdtemp(self)
+        p = os.path.join(d, "s.csv")
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write("天氣景觀,區域,區域排名,攝影地點,緯度 Latitude,經度 Longitude\n"
+                    "日出火燒雲,東部,5,甲山頂,24.1000,121.2000\n日出雲海,東部,1,甲山,24.1020,121.2010\n"
+                    "琉璃光,北部,3,乙山,25.0000,121.5000\n日落火燒雲,南部,2,丙海岸,22.6000,120.3000\n壞資料,東部,x,y,a,b\n")
+        ss = sites.load_sites(p, {"乙山": {"light": 0.2}})
+        self.assertEqual(len(ss), 3)
+        a = next(s for s in ss if "sea_of_clouds" in s["types"])
+        self.assertEqual((a["name"], a["types"], a["aliases"]), ("甲山", ["sunrise", "sea_of_clouds"], ["甲山頂"]))   # 排名最前者當名稱
+        self.assertIn(tuple(a["base"]), {(la, lo) for _, la, lo in sites.EAST})                                    # 東部站點配東部低地
+        self.assertEqual(next(s for s in ss if s["name"] == "乙山")["light"], 0.2)                                 # 覆寫生效
+        self.assertEqual(sites.resolve(ss, "甲山頂")[0]["name"], "甲山")                                            # 別名可解析
+        self.assertIsNone(sites.resolve(ss, "不存在")[0])
+
+    def test_resolve_ambiguous_returns_suggestions(self):
+        ss = sites.load_sites(self.SPOTS)
+        s, sug = sites.resolve(ss, "七星")
+        self.assertIsNone(s)
+        self.assertGreaterEqual(len(sug), 2)
+
+    def test_labels_resolve_names_and_reject_bad_input(self):
+        import contextlib
+        import io as _io
+        d = mkdtemp(self)
+        cfgp, out = write_cfg(d), os.path.join(d, "labels.csv")
+        day = (date.today() - timedelta(days=1)).isoformat()
+        body = lambda site, kind, rating="2 明顯": f"### 地點\n\n{site}\n\n### 類型\n\n{kind}\n\n### 日期\n\n{day}\n\n### 評級\n\n{rating}\n\n### 備註\n\n_No response_"
+        buf = _io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(labels.main(["--config", cfgp, "--out", out], body=body("台東三仙台", "sunrise 日出朝燒")), 0)   # 別名也能找到
+            self.assertEqual(labels.main(["--config", cfgp, "--out", out], body=body("不存在的地點", "sunrise")), 1)
+            self.assertEqual(labels.main(["--config", cfgp, "--out", out], body=body("三仙台", "sunset")), 1)          # 該地點不支援日落
+        with open(out, encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([(r["site"], r["kind"], r["label"]) for r in rows], [("sanxiantai", "sunrise", "2")])
+
+
+# ───────────────────────── 額度 / 限流 / 備援(這次 log 裡踩到的問題) ─────────────────────────
+class Resilience(unittest.TestCase):
+    def setUp(self):
+        fetch.HEALTH.clear()
+
+    def test_daily_budget_stops_fetching_and_serves_stale_cache(self):
+        def fake_get_json(url, **kw):
+            n = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["latitude"][0].count(",") + 1
+            return [{"hourly": {"time": [0, 3600], **{f"{v}_{m}": [1, 2] for v in V_PATH for m in fetch.MODELS}}, "elevation": 5.0}] * n
+        t0 = datetime(2026, 11, 24, 1, 0, tzinfo=timezone.utc).timestamp()
+        clock = [t0]
+        om = fetch.OpenMeteo(os.path.join(mkdtemp(self), "c.json"), max_age=4 * 3600, clock=lambda: clock[0], chunk=4, budget=30)
+        pts = [(20.0 + i * 0.25, 120.0) for i in range(12)]
+        orig, fetch.get_json = fetch.get_json, fake_get_json
+        try:
+            self.assertEqual(len(om.get(pts, V_PATH, "path")), 8)              # 每段 4 點 × 3 模式 = 12;30 只夠 2 段
+            self.assertGreater(fetch.HEALTH["open_meteo:path"]["fail"], 0)
+            clock[0] = t0 + 5 * 3600                                          # 快取過期、當日額度仍不足 → 回傳舊快取而不是打 API
+            self.assertEqual(len(om.get(pts, V_PATH, "path")), 8)
+            om.max_age, clock[0] = 48 * 3600, t0 + 24 * 3600                  # 隔天額度重置 → 只補缺的 4 點
+            self.assertEqual(len(om.get(pts, V_PATH, "path")), 12)
+        finally:
+            fetch.get_json = orig
+
+    def test_get_json_honours_retry_after(self):
+        import email.message
+        from unittest import mock as umock
+        hdr = email.message.Message()
+        hdr["Retry-After"] = "7"
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": 1}'
+        calls, sleeps = [], []
+
+        def fake_urlopen(req, timeout=0):
+            calls.append(1)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError("u", 429, "Too Many", hdr, None)
+            return Resp()
+        with umock.patch("urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(fetch.get_json("http://x", sleep=sleeps.append), {"ok": 1})
+        self.assertEqual(sleeps, [7.0])
+
+    def test_meteoblue_stops_after_consecutive_429_and_throttles(self):
+        t = [0.0]
+        sleeps = []
+        sleep = lambda s: (sleeps.append(s), t.__setitem__(0, t[0] + s))
+        clock = lambda: t[0]
+        calls = []
+
+        def blocked(url, **kw):
+            calls.append(url)
+            raise urllib.error.HTTPError(url, 429, "Too Many", {}, None)
+        pts = [(23.0 + i, 120.0, 100) for i in range(6)]
+        self.assertEqual(meteoblue.fetch_points(pts, "k", interval=1.0, getter=blocked, sleep=sleep, clock=clock), {})
+        self.assertEqual(len(calls), 2)                                        # 連續 2 點 429 就停手,不再硬打
+        good = {"data_3h": {"time": ["2026-11-18 00:00", "2026-11-18 03:00"], "lowclouds": [0, 30], "midclouds": [0, 0], "highclouds": [0, 0]}}
+        sleeps.clear()
+        out = meteoblue.fetch_points(pts[:3], "k", interval=1.0, getter=lambda url, **kw: good, sleep=sleep, clock=clock)
+        self.assertEqual(len(out), 3)
+        self.assertEqual(sleeps, [1.0, 1.0])                                   # 請求之間至少間隔 interval
+        t[0] = 0.0
+        out = meteoblue.fetch_points(pts, "k", interval=1.0, budget_s=2.5, getter=lambda url, **kw: good, sleep=sleep, clock=clock)
+        self.assertLess(len(out), 6)                                           # 超過時間預算 → 停止,其餘下輪補
+
+    def test_far_path_points_use_coarser_grid(self):
+        keys = events.path_keys(BALI, 250.0)
+        near, far = keys[:3], keys[4:]                                         # u = 25,50,100 / 200,300,400,500
+        self.assertTrue(all(abs(round(la / 0.25) - la / 0.25) < 1e-6 and abs(round(lo / 0.25) - lo / 0.25) < 1e-6 for la, lo in near))
+        self.assertTrue(all(abs(round(la / 0.5) - la / 0.5) < 1e-6 and abs(round(lo / 0.5) - lo / 0.5) < 1e-6 for la, lo in far))
+
+    def test_prune_months_only_removes_old_monthly_files(self):
+        d = mkdtemp(self)
+        for n in ("2024-01.ndjson", "2026-10.ndjson", "2026-11.ndjson", "backfill.ndjson"):
+            open(os.path.join(d, n), "w").close()
+        store.prune_months(d, 14, NOW)
+        self.assertEqual(sorted(os.listdir(d)), ["2026-10.ndjson", "2026-11.ndjson", "backfill.ndjson"])
+
+    def test_data_branch_script_is_valid_bash(self):
+        import subprocess
+        self.assertEqual(subprocess.run(["bash", "-n", os.path.join(ROOT, "scripts", "data_branch.sh")]).returncode, 0)
+
+    def test_sat_defaults_truth_bbox_needs_one_segment(self):
+        hs = sat.from_config({})
+        self.assertEqual({b: hs.needed_segments(b, bbox=hs.truth_bbox) for b in (13, 1, 3)}, {13: [3], 1: [3], 3: [3]})
+        self.assertEqual(hs.needed_segments(13), [3, 4])
 
 
 # ───────────────────────── 端到端 ─────────────────────────
-class FakeHS:
-    def scene(self, t, want_visible=True):
-        return scene()
-
-
 class EndToEnd(unittest.TestCase):
-    def test_hourly_runs_with_nowcast_truth_and_learning(self):
-        d = tempfile.mkdtemp()
-        try:
-            for i, t in enumerate(("2026-11-17T08:00:00Z", "2026-11-17T09:00:00Z", "2026-11-17T13:00:00Z")):
-                self.assertEqual(run.main(["--mock", "--now", t, "--out", d], hs=FakeHS()), 0)
-                if i == 0:                                    # 第一次執行時日落在 3.5h 內 → 應啟用衛星 nowcast 與集合預報
-                    meta = store.load_json(os.path.join(d, "meta.json"))
-                    self.assertTrue(meta["sources"]["himawari_nowcast"])
-                    self.assertGreaterEqual(meta["sources"]["ensemble_events"], 1)
-            nx = store.load_json(os.path.join(d, "next24h.json"))
-            self.assertEqual(nx["horizon_h"], 24)
-            self.assertTrue(all(-1 <= e["lead_h"] <= 24.5 for e in nx["events"]))
-            self.assertEqual(set(nx["summary"]), {"sunset", "sunrise", "sea_of_clouds", "ryuli"})
-            tr = list(store.read_ndjson(os.path.join(d, "truth")))
-            self.assertTrue(tr and all(r["src"] == "sat" for r in tr))                          # 事件結束後自動建立觀測型真值
-            hist = list(store.read_ndjson(os.path.join(d, "history")))
-            self.assertTrue(any(h.get("score_nc") is not None for h in hist))                  # 保存「純預報」與「含 nowcast」兩種分數
-            self.assertTrue(any(h.get("ens") is not None for h in hist))
-            self.assertTrue(os.path.exists(os.path.join(d, "REPORT.md")))
-            with open(os.path.join(d, "charts", "bali.svg"), encoding="utf-8") as f:
-                svg = f.read()
-            import xml.dom.minidom
-            xml.dom.minidom.parseString(svg)                                                    # meteogram 是合法 SVG
-        finally:
-            shutil.rmtree(d)
+    def run_at(self, d, cfgp, t, extra=(), elev=None):
+        ts = datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()
+        return run.main(["--config", cfgp, "--out", d, "--now", t, "--labels", os.path.join(d, "none.csv"), *extra], hs=FakeHS(),
+                        om=fakes.MockOpenMeteo(ts, elev_map={(24.0594, 121.1625): 1750.0}), env={})
 
-    def test_backfill_creates_cold_start_history(self):
-        d = tempfile.mkdtemp()
-        try:
-            nh, nt = backfill.run(CFG, NOW, mock.MockOpenMeteo(NOW), d, days=5, hs=FakeHS())
-            self.assertGreater(nh, 10)
-            self.assertGreater(nt, 10)
-        finally:
-            shutil.rmtree(d)
+    def test_hourly_runs_with_nowcast_truth_elevation_and_slim_outputs(self):
+        d = mkdtemp(self)
+        cfgp = write_cfg(d)
+        out = os.path.join(d, "out")
+        os.makedirs(os.path.join(out, "charts"))
+        open(os.path.join(out, "charts", "old.svg"), "w").close()                              # 前 N 名以外的舊圖應被清掉
+        os.makedirs(os.path.join(out, "sites"))
+        for legacy in ("latest.json", "ranking.json", os.path.join("sites", "x.json")):        # 舊版輸出應被清掉
+            open(os.path.join(out, legacy), "w").close()
+        for i, t in enumerate(("2026-11-17T08:00:00Z", "2026-11-17T09:00:00Z", "2026-11-17T13:00:00Z")):
+            self.assertEqual(self.run_at(out, cfgp, t), 0)
+            if i == 0:                                    # 第一次執行時日落在 3.5h 內 → 應啟用衛星 nowcast 與集合預報
+                meta = store.load_json(os.path.join(out, "meta.json"))
+                self.assertTrue(meta["sources"]["himawari_nowcast"])
+                self.assertGreaterEqual(meta["sources"]["ensemble_events"], 1)
+        nx = store.load_json(os.path.join(out, "next24h.json"))
+        self.assertEqual(nx["horizon_h"], 24)
+        self.assertTrue(all(-1 <= e["lead_h"] <= 24.5 for e in nx["events"]))
+        self.assertEqual(set(nx["summary"]), {"sunset", "sunrise", "sea_of_clouds", "ryuli"})
+        self.assertTrue(any(e["site"] == "qingjing" and e["kind"] == "sea_of_clouds" for e in nx["events"]))      # 沒給海拔的站點由 DEM 補齊後有雲海預報
+        self.assertTrue(all("name" in e for e in nx["events"]))
+        tr = list(store.read_ndjson(os.path.join(out, "truth")))
+        self.assertTrue(tr and all(r["src"] == "sat" for r in tr))                          # 事件結束後自動建立觀測型真值
+        hist = list(store.read_ndjson(os.path.join(out, "history")))
+        self.assertTrue(any(h.get("score_nc") is not None for h in hist) and any(h.get("ens") is not None for h in hist))
+        charts = os.listdir(os.path.join(out, "charts"))
+        self.assertTrue(0 < len(charts) <= 3 and "old.svg" not in charts)                   # 只畫前 N 名
+        for gone in ("latest.json", "ranking.json", "sites"):                               # 不再輸出重複/用不到的大檔
+            self.assertFalse(os.path.exists(os.path.join(out, gone)))
+        st = store.load_json(os.path.join(out, "status.json"))
+        self.assertIn("ensemble", st["health"])                                              # 各來源健康狀態有記錄
+        self.assertEqual(st["coverage"]["sea_sites"], 2)
+        import xml.dom.minidom
+        with open(os.path.join(out, "charts", charts[0]), encoding="utf-8") as f:
+            xml.dom.minidom.parseString(f.read())                                            # meteogram 是合法 SVG
+        self.assertTrue(os.path.exists(os.path.join(out, "REPORT.md")))
+
+    def test_skip_if_fresh_gives_a_second_chance_without_duplicating_work(self):
+        d = mkdtemp(self)
+        cfgp, out = write_cfg(d), os.path.join(d, "out")
+        self.assertEqual(self.run_at(out, cfgp, "2026-11-17T08:00:00Z"), 0)
+        ts0 = store.load_json(os.path.join(out, "meta.json"))["generated_ts"]
+        self.assertEqual(self.run_at(out, cfgp, "2026-11-17T08:20:00Z", ("--skip-if-fresh", "40")), 0)
+        self.assertEqual(store.load_json(os.path.join(out, "meta.json"))["generated_ts"], ts0)           # 20 分鐘前剛更新 → 略過
+        self.assertEqual(self.run_at(out, cfgp, "2026-11-17T08:50:00Z", ("--skip-if-fresh", "40")), 0)
+        self.assertGreater(store.load_json(os.path.join(out, "meta.json"))["generated_ts"], ts0)          # 超過 40 分鐘 → 補跑(主班次被延遲/略過的情況)
+
+    def test_learning_is_skipped_when_nothing_new(self):
+        d = mkdtemp(self)
+        s = Synth(0)
+        s.events(30, lambda S, _: sig(0.09 * (S - 50)))
+        syn = s.write()
+        c1, _ = learn.update(syn, NOW + 86400 * 400)
+        c2, _ = learn.update(syn, NOW + 86400 * 401)
+        self.assertEqual(c1["updated"], c2["updated"])                                         # 沒有新真值/新回報 → 不重算
+        shutil.rmtree(syn, True)
+
+    def test_backfill_is_budgeted_resumable_and_cold_starts_history(self):
+        d = mkdtemp(self)
+        import time as _t
+        self.assertEqual(backfill.run(TEST_CFG, NOW, fakes.MockOpenMeteo(NOW), d, days=3, hs=FakeHS(), deadline=_t.time() - 1), (0, 0))   # 預算用完 → 乾淨結束
+        nh, nt = backfill.run(TEST_CFG, NOW, fakes.MockOpenMeteo(NOW), d, days=5, hs=FakeHS())
+        self.assertGreater(nh, 10)
+        self.assertGreater(nt, 10)
+        self.assertEqual(backfill.run(TEST_CFG, NOW, fakes.MockOpenMeteo(NOW), d, days=5, hs=FakeHS()), (0, 0))                          # 已做完 → 再跑不會重複
 
 
 if __name__ == "__main__":

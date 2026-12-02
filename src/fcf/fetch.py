@@ -1,6 +1,7 @@
 """資料層:Open-Meteo(預報 / 集合 / 空品 / 歷史預報)+ 磁碟快取(NWP 每 3 小時才重抓,逐時重算)。
 資料點格式: {"time":[unix...], "elev":m, "m":{來源名:{變數:[...], "_time":[選填,該來源自己的時間軸]}}}"""
 import json
+import math
 import os
 import re
 import sys
@@ -27,7 +28,18 @@ def log(*a):
     print(*a, file=sys.stderr)
 
 
-def get_json(url, retries=4, timeout=60):
+HEALTH = {}                      # 各資料來源本輪成功/失敗次數與最後錯誤 → status.json,網頁頁尾顯示
+
+
+def note(name, ok=True, msg=None, n=1):
+    h = HEALTH.setdefault(name, {"ok": 0, "fail": 0, "last_error": None})
+    h["ok" if ok else "fail"] += n
+    if not ok and msg:
+        h["last_error"] = str(msg)[:200]
+
+
+def get_json(url, retries=4, timeout=60, sleep=time.sleep):
+    """GET JSON。429 優先依伺服器的 Retry-After 等待(上限 90 秒),其餘暫時性錯誤指數退避。"""
     for i in range(retries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "fire-cloud-forecast/2.0"})
@@ -35,12 +47,13 @@ def get_json(url, retries=4, timeout=60):
                 return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and i < retries - 1:
-                time.sleep(min(60, 5 * 2 ** i))
+                ra = e.headers.get("Retry-After") if e.headers else None
+                sleep(min(90, float(ra)) if ra and ra.replace(".", "", 1).isdigit() else min(60, 5 * 2 ** i))
                 continue
             raise
         except (urllib.error.URLError, TimeoutError):
             if i < retries - 1:
-                time.sleep(5 * (i + 1))
+                sleep(5 * (i + 1))
                 continue
             raise
 
@@ -107,8 +120,9 @@ def merge(dst, src):
 
 
 class OpenMeteo:
-    def __init__(self, cache_path=".cache/om.json", max_age=3 * 3600, api_key=None, clock=time.time, chunk=40):
-        self.path, self.max_age, self.key, self.clock, self.chunk = cache_path, max_age, api_key, clock, chunk
+    def __init__(self, cache_path=".cache/om.json", max_age=4 * 3600, api_key=None, clock=time.time, chunk=40, budget=8500):
+        """budget:每日加權呼叫數上限(免費版 10,000/日,留餘裕);用完就改用舊快取,不再硬打而吃 429。"""
+        self.path, self.max_age, self.key, self.clock, self.chunk, self.budget = cache_path, max_age, api_key, clock, chunk, budget
         self.cache = {}
         if os.path.exists(cache_path):
             try:
@@ -128,18 +142,37 @@ class OpenMeteo:
             params = dict(params, apikey=self.key)
         return base + "?" + urllib.parse.urlencode(params, safe=",")
 
-    def _cached(self, group, points, fetch_part, ttl=None):
+    def _spend(self, w):
+        from datetime import datetime, timezone
+        day = datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%d")
+        b = self.cache.get("_budget") or {}
+        if b.get("day") != day:
+            b = {"day": day, "used": 0}
+        if not self.key and b["used"] + w > self.budget:
+            self.cache["_budget"] = b
+            return False
+        b["used"] += w
+        self.cache["_budget"] = b
+        return True
+
+    def _cached(self, group, points, fetch_part, ttl=None, weight=len):
         now, ttl = self.clock(), ttl or self.max_age
         pts = sorted(set(points))
         todo = [p for p in pts if self._k(group, p) not in self.cache
                 or now - self.cache[self._k(group, p)]["t"] > ttl]
         for i in range(0, len(todo), self.chunk):
             part = todo[i:i + self.chunk]
+            if not self._spend(weight(part)):
+                log(f"[fetch] {group}: 今日額度已用完({self.cache['_budget']['used']}/{self.budget}),改用舊快取")
+                note(f"open_meteo:{group}", ok=False, msg="daily budget exhausted", n=len(todo) - i)
+                break
             try:
                 for p, d in zip(part, fetch_part(part)):
                     self.cache[self._k(group, p)] = {"t": now, "d": d}
+                note(f"open_meteo:{group}", n=len(part))
             except Exception as e:                 # 失敗時退回舊快取,不讓整條管線掛掉
                 log(f"[fetch] {group} chunk {i} failed: {e}")
+                note(f"open_meteo:{group}", ok=False, msg=e, n=len(part))
         return {p: self.cache[self._k(group, p)]["d"] for p in pts if self._k(group, p) in self.cache}
 
     @staticmethod
@@ -158,7 +191,7 @@ class OpenMeteo:
             q = self._q(pts, variables, models=",".join(models), forecast_days=days, past_days=past_days,
                         wind_speed_unit="ms")
             return [parse_models(r, models) for r in self._list(get_json(self._url("fc", q)))]
-        return self._cached(group, points, part)
+        return self._cached(group, points, part, weight=lambda ps: len(ps) * math.ceil(len(variables) / 10) * len(models))
 
     def get_air(self, points, days=3, past_days=2):
         def part(pts):
@@ -174,7 +207,7 @@ class OpenMeteo:
         def part(pts):
             q = self._q(pts, variables, models=model, forecast_days=days)
             return [parse_ens(r, set(variables), model) for r in self._list(get_json(self._url("ens", q)))]
-        return self._cached("ens", points, part, ttl=6 * 3600)
+        return self._cached("ens", points, part, ttl=12 * 3600, weight=lambda ps: len(ps) * 10)    # 集合預報成員多,權重保守估
 
     def get_prev(self, points, variables, day=1, past_days=30, models=MODELS):
         """Previous Runs API:N 天前發布的預報(回補冷啟動歷史用)。"""
@@ -183,11 +216,12 @@ class OpenMeteo:
         def part(pts):
             q = self._q(pts, vs, models=",".join(models), past_days=past_days, forecast_days=1)
             return [parse_prev(r, variables, models, day) for r in self._list(get_json(self._url("prev", q)))]
-        return self._cached(f"prev{day}", points, part, ttl=12 * 3600)
+        return self._cached(f"prev{day}", points, part, ttl=12 * 3600,
+                            weight=lambda ps: len(ps) * math.ceil(len(vs) / 10) * len(models) * math.ceil((past_days + 1) / 14))
 
     def flush(self, keep_age=24 * 3600):
         now = self.clock()
-        self.cache = {k: v for k, v in self.cache.items() if now - v["t"] < keep_age}
+        self.cache = {k: v for k, v in self.cache.items() if k == "_budget" or now - v["t"] < keep_age}
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         with open(self.path, "w", encoding="utf-8") as f:
             json.dump(self.cache, f, separators=(",", ":"))

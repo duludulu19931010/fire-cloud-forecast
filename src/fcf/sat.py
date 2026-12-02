@@ -299,17 +299,19 @@ def s3_list(prefix, bucket=BUCKET, delimiter=None, opener=urllib.request.urlopen
         token = nt.text
 
 
-def from_config(cfg, cache_dir):
+def from_config(cfg, cache_dir=None):
+    """nowcast 只讀紅外波段 → bbox 可大一點;真值要讀可見光(很大)→ truth_bbox 縮到台灣一帶,3 個波段都只需 1 段。"""
     c = (cfg or {}).get("sat") or {}
     return Himawari(cache_dir, c.get("prefix") or PREFIX, tuple(c["bbox"]) if c.get("bbox") else (20.5, 115.0, 27.5, 125.0),
-                    step=c.get("step", 0.04))
+                    step=c.get("step", 0.04), truth_bbox=tuple(c["truth_bbox"]) if c.get("truth_bbox") else (21.0, 117.0, 26.5, 124.5))
 
 
 class Himawari:
     """取最近可用的 10 分鐘場景。只下載涵蓋 bbox 的那幾段;大檔暫存在 /tmp(6 小時後清除);組好的場景在同一次執行內共用。"""
     def __init__(self, cache_dir=".cache/sat", prefix=PREFIX, bbox=(20.5, 115.0, 27.5, 125.0), step=0.04,
-                 opener=urllib.request.urlopen, grid=None, blob_dir=None):
+                 opener=urllib.request.urlopen, grid=None, blob_dir=None, truth_bbox=None):
         self.prefix, self.bbox, self.step, self.opener, self.grid = prefix, bbox, step, opener, grid or GRID
+        self.truth_bbox = truth_bbox or bbox
         self.dir = blob_dir or os.path.join(tempfile.gettempdir(), "fcf_sat")
         os.makedirs(self.dir, exist_ok=True)
         for f in os.listdir(self.dir):
@@ -335,7 +337,7 @@ class Himawari:
             f.write(b)
         return b
 
-    def needed_segments(self, band, hdr=None):
+    def needed_segments(self, band, hdr=None, bbox=None):
         """bbox 落在哪幾段。hdr=None 用規格預設值估;給 parse_hsd 結果則用真實檔頭(更可靠)。"""
         if hdr is None:
             total, cfac, coff = self.grid[band_res(band)]
@@ -343,18 +345,19 @@ class Himawari:
             p = {"sub_lon": 140.7, "cfac": cfac, "lfac": cfac, "coff": coff, "loff": coff, "rs": 42164.0, "req": 6378.137, "rpol": 6356.7523}
         else:
             nl, p = hdr["nline"], hdr
-        la0, lo0, la1, lo1 = self.bbox
+        la0, lo0, la1, lo1 = bbox or self.bbox
         lines = [pix[1] for a in range(5) for b in range(5)
                  if (pix := geo_to_pix(la0 + (la1 - la0) * a / 4, lo0 + (lo1 - lo0) * b / 4, p))]
         if not lines:
             return []
         return list(range((min(lines) - 1) // nl + 1, (max(lines) - 1) // nl + 2))
 
-    def scene(self, ts, want_visible=True, tries=3):
+    def scene(self, ts, want_visible=True, tries=3, bbox=None):
+        bb = bbox or self.bbox
         slot0 = int(ts // 600 * 600)
         for k in range(tries):
             t = slot0 - k * 600
-            ck = (t, want_visible)
+            ck = (t, want_visible, bb)
             if ck in self._scenes:
                 return self._scenes[ck]
             try:
@@ -368,7 +371,7 @@ class Himawari:
                         idx[(int(m.group(1)), int(m.group(2)))] = key
                 bands = {}
                 for band in ((13, 1, 3) if want_visible else (13,)):
-                    segs = self.needed_segments(band)
+                    segs = self.needed_segments(band, bbox=bb)
                     if not segs:
                         raise RuntimeError(f"波段 {band}:bbox 不在衛星視野內")
                     parsed = {}
@@ -379,12 +382,12 @@ class Himawari:
                         parsed[seg] = parse_hsd(self._blob(idx[(band, seg)]))
                     for seg in segs:
                         load(seg)
-                    real = self.needed_segments(band, parsed[segs[0]])          # 用真實檔頭重算;規格表若有誤差,在這裡自我修正
+                    real = self.needed_segments(band, parsed[segs[0]], bb)          # 用真實檔頭重算;規格表若有誤差,在這裡自我修正
                     for seg in real:
                         if seg not in parsed:
                             load(seg)
                     bands[band] = [parsed[seg] for seg in real]
-                sc = build_scene(bands, self.bbox, self.step, t)
+                sc = build_scene(bands, bb, self.step, t)
                 self._scenes[ck] = sc
                 if sc:
                     return sc

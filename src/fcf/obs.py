@@ -77,17 +77,22 @@ def _km(a, b):
 
 
 def sea_sample(site, stations):
-    """山上測站 vs 谷地測站 → {score 0~100, ws, rh_v, rh_p};配不到測站對回傳 None。
-    谷地近飽和 + 山上乾 + 穩定層 → 雲海現正成形。"""
-    E, here = site["elev"], (site["lat"], site["lon"])
-    near = [s for s in stations.values() if s["alt"] is not None and s["RH"] is not None
-            and s["T"] is not None and _km(here, (s["lat"], s["lon"])) <= 30]
-    peaks = [s for s in near if abs(s["alt"] - E) <= 400 and _km(here, (s["lat"], s["lon"])) <= 12]
-    valleys = [s for s in near if E - 1800 <= s["alt"] <= E - 500]
+    """山上測站 vs 谷地測站 → {score 0~100, ws, rh_v, rh_p, st};配不到測站對回傳 None。
+    谷地近飽和 + 山上乾 + 穩定層 → 雲海現正成形。落差門檻隨海拔縮放(低矮山丘也配得到):
+    山上站 = 12 km 內、海拔差 ≤ max(250 m, 0.3E);谷地站 = 30 km 內、比站點低 max(250 m, 0.3E) 到 2000 m,取最近 3 站中最濕的。"""
+    E, here = site.get("elev"), (site["lat"], site["lon"])
+    if E is None:
+        return None
+    gap = max(250.0, 0.3 * E)
+    near = [(s, _km(here, (s["lat"], s["lon"]))) for s in stations.values()
+            if s["alt"] is not None and s["RH"] is not None and s["T"] is not None]
+    near = [(s, d) for s, d in near if d <= 30]
+    peaks = [(s, d) for s, d in near if abs(s["alt"] - E) <= gap and d <= 12]
+    valleys = sorted([(s, d) for s, d in near if E - 2000 <= s["alt"] <= E - gap], key=lambda x: x[1])[:3]
     if not peaks or not valleys:
         return None
-    p = min(peaks, key=lambda s: _km(here, (s["lat"], s["lon"])))
-    v = min(valleys, key=lambda s: _km(here, (s["lat"], s["lon"])))
+    p = min(peaks, key=lambda x: x[1])[0]
+    v = max((x[0] for x in valleys), key=lambda s: s["RH"])
     sat = max(0.0, min(1.0, (v["RH"] - 80) / 15))
     clear = 1.0 if p["RH"] < 88 else max(0.0, 1 - (p["RH"] - 88) / 10)
     lapse = (v["T"] - p["T"]) / max((p["alt"] - v["alt"]) / 1000.0, 0.1)

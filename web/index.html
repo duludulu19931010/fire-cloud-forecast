@@ -127,7 +127,7 @@ function row(e){
   }
   const ms=Object.entries(e.models||{});
   if(ms.length)b.append(el('p',{class:'muted'},'各來源分數:'+ms.map(([m,s])=>`${m} ${Math.round(s)}`).join('、')));
-  d.addEventListener('toggle',()=>{if(d.open&&!d.dataset.img){d.dataset.img=1;b.append(el('img',{src:`charts/${e.site}.svg?${M.generated_ts}`,alt:`${e.name} 未來 24 小時雲層與事件圖`,loading:'lazy'}))}},{once:false});
+  d.addEventListener('toggle',()=>{if(d.open&&!d.dataset.img){d.dataset.img=1;b.append(el('img',{src:`charts/${e.site}.svg?${M.generated_ts}`,alt:`${e.name} 未來 24 小時雲層與事件圖`,loading:'lazy',onerror:function(){this.remove()}}))}},{once:false});
   const gh=location.hostname.endsWith('.github.io')?`https://github.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}/issues/new?template=observation.yml`:null;
   if(gh)b.append(el('p',{class:'muted'},el('a',{href:gh,target:'_blank',rel:'noopener'},'事後回報這次有沒有燒(幫系統學習)')));
   d.append(b);return d;
@@ -154,12 +154,18 @@ function head(){
     el('div',{},el('a',{href:'REPORT.md'},'回測與自我學習報告'),'・',el('a',{href:'next24h.json'},'next24h.json')),
     el('div',{},M.attribution||''));
 }
+async function status(){
+  try{const r=await fetch('status.json?'+Math.floor(Date.now()/6e5));if(!r.ok)return;const S=await r.json(),c=S.coverage||{};
+    const h=Object.entries(S.health||{}).map(([k,v])=>`${k} ${v.ok}✓${v.fail?` ${v.fail}✗`:''}`).join('、');
+    $('#foot').append(el('div',{},`資料來源狀態(本輪):${h||'—'}`),
+      el('div',{},`景點 ${c.sites} 個;雲海/琉璃光站點中,有測站配對(可自動驗證)的 ${c.sea_sites_with_station_pair}/${c.sea_sites};本輪耗時 ${S.run_seconds} 秒`))}catch(e){}
+}
 async function load(){
   try{
     const h=Math.floor(Date.now()/6e5);
     const[a,b]=await Promise.all([fetch('next24h.json?'+h),fetch('meta.json?'+h)]);
     if(!a.ok||!b.ok)throw new Error(`HTTP ${a.status}/${b.status}`);
-    D=await a.json();M=await b.json();head();lead();lanes();list();
+    D=await a.json();M=await b.json();head();status();lead();lanes();list();
   }catch(e){$('#fresh').replaceChildren(el('span',{class:'err'},`讀不到預報資料(${e.message})。請確認 GitHub Pages 的來源是 data 分支,且 hourly-forecast 至少成功跑過一次。`))}
 }
 load();setInterval(load,6e5);

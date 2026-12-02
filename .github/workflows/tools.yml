@@ -1,0 +1,92 @@
+name: tools
+# push / PR:跑測試。手動執行(Run workflow):task = backfill(冷啟動回補)或 sat-probe(驗證衛星資料)
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "config/**", "web/**", ".github/workflows/tools.yml"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "要做什麼"
+        type: choice
+        options: [backfill, sat-probe]
+        default: backfill
+      days:
+        description: "backfill:回補幾天"
+        default: "30"
+      budget_min:
+        description: "backfill:時間預算(分鐘),用完會乾淨結束,再跑一次會接著做"
+        default: "40"
+      time:
+        description: "sat-probe:UTC 時間,例如 2026-11-24T09:10Z(留空=1 小時前)"
+        default: ""
+permissions:
+  contents: write
+  pages: write
+jobs:
+  test:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: PYTHONPATH=src python -m unittest discover -s tests -v
+
+  backfill:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'backfill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    concurrency:
+      group: backfill
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: bash scripts/data_branch.sh mount
+      - uses: actions/cache/restore@v5
+        with:
+          path: .cache
+          key: om-backfill-${{ github.run_id }}
+          restore-keys: om-
+      - env:
+          PYTHONPATH: src
+          OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
+        run: python -m fcf.backfill --days "${{ inputs.days }}" --budget-min "${{ inputs.budget_min }}" --out data --cache .cache/om.json
+      - name: 重新掛載最新的 data 分支,只搬運回補檔(避免覆蓋這段時間內每小時流程的新資料)
+        run: |
+          mkdir -p /tmp/bf
+          for k in history truth; do [ -f "data/$k/backfill.ndjson" ] && install -D "data/$k/backfill.ndjson" "/tmp/bf/$k/backfill.ndjson" || true; done
+          bash scripts/data_branch.sh mount
+          [ -d /tmp/bf/history ] || [ -d /tmp/bf/truth ] && cp -r /tmp/bf/. data/ || true
+      - id: pub
+        run: bash scripts/data_branch.sh publish
+      - if: steps.pub.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
+
+  probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'sat-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - env:
+          PYTHONPATH: src
+        run: python -m fcf.probe "${{ inputs.time }}"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: sat-probe
+          path: probe_out/probe.png
+          if-no-files-found: warn

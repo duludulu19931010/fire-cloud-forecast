@@ -1,31 +1,28 @@
 name: hourly-forecast
 on:
   schedule:
-    - cron: "17 * * * *"        # 避開整點(整點最擁擠、延遲最久)
+    - cron: "17 * * * *"
+    - cron: "47 * * * *"          # 備援班次:主班次若被 GitHub 延遲或略過,這班補上;資料不到 40 分鐘新就自動略過(不重複執行)
   workflow_dispatch:
 permissions:
   contents: write
-  pages: write          # 用來主動請求 Pages 建置(GITHUB_TOKEN 的推送不會自動觸發)
+  pages: write                    # 主動請求 Pages 建置(GITHUB_TOKEN 的推送不會自動觸發)
 concurrency:
-  group: data-branch
+  group: hourly                   # 只跟自己排隊;回補/標註各用自己的群組,不會卡住每小時更新
   cancel-in-progress: false
 jobs:
   forecast:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-sat.txt
-      - name: Optional satellite deps (numpy, h5netcdf;失敗只會停用衛星功能)
-        run: pip install -r requirements-sat.txt || echo "satellite features disabled"
-      - name: Mount data branch
-        run: bash scripts/checkout_data.sh
-      - name: Restore cache (NWP 每 3 小時才重抓;衛星 tile 索引)
-        uses: actions/cache@v4
+      - run: bash scripts/data_branch.sh mount
+      - uses: actions/cache/restore@v5
         with:
           path: .cache
           key: om-${{ github.run_id }}
@@ -33,17 +30,30 @@ jobs:
       - name: Forecast + truth + learn
         env:
           PYTHONPATH: src
-          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}                  # 選填:雲海/琉璃光的測站觀測(也是它們的真值來源)
-          METEOBLUE_API_KEY: ${{ secrets.METEOBLUE_API_KEY }}      # 選填:meteoblue 當共識成員
-          OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}    # 選填:共享 IP 被限流或商用時
-        run: python -m fcf.run --config config/sites.json --out data --cache .cache/om.json
-      - name: Ship dashboard page (web/index.html → data 分支根目錄)
-        run: |
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+          METEOBLUE_API_KEY: ${{ secrets.METEOBLUE_API_KEY }}
+          OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
+        run: python -m fcf.run --config config/sites.json --out data --cache .cache/om.json --labels labels.csv --skip-if-fresh ${{ github.event_name == 'schedule' && '40' || '0' }}
+      - run: |
           cp web/index.html data/index.html
-          touch data/.nojekyll          # 純靜態檔,不要讓 Jekyll 處理(較快,也避免 .md/.json 被動到)
-      - name: Publish to data branch
-        run: bash scripts/publish_data.sh forecast
+          touch data/.nojekyll
+      - id: pub
+        run: bash scripts/data_branch.sh publish
+      - if: steps.pub.outputs.published == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache
+          key: om-${{ github.run_id }}
       - name: Request GitHub Pages build
+        if: steps.pub.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "::warning::Pages 建置請求失敗(Settings → Pages 的來源要先設成 data 分支 / root)"
+      - name: Monthly keepalive (公開 repo 60 天無活動會停用排程)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d%H)" = "0103" ]; then
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "keepalive $(date -u +%F)"
+            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main || true
+          fi

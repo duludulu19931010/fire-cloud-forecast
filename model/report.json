@@ -1,0 +1,300 @@
+{
+ "sunset": {
+  "snapshots": 143,
+  "events": 132,
+  "by_src": {
+   "human": 0,
+   "sat": 132,
+   "cwa": 0
+  },
+  "base_rate": 0.0,
+  "decision": "換成 logit_fac(walk-forward Brier 0.0000 < 0.0000)",
+  "walk_forward_brier": {
+   "prior": 0.0421,
+   "logit_s": 0.0,
+   "logit_sl": 0.0,
+   "logit_sls": 0.0,
+   "iso": 0.0004,
+   "logit_fac": 0.0
+  },
+  "nowcast_brier_by_w": {
+   "0.0": 0.0,
+   "0.25": 0.0,
+   "0.5": 0.0,
+   "0.75": 0.0,
+   "1.0": 0.0
+  },
+  "oos": true,
+  "brier": 0.0,
+  "BSS": null,
+  "AUC": null,
+  "by_lead": {
+   "1": {
+    "n": 66,
+    "mean_p": 0.001,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 66,
+    "mean_p": 0.001,
+    "obs": 0.0
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": 0.001,
+   "alert": false
+  }
+ },
+ "sunrise": {
+  "snapshots": 167,
+  "events": 123,
+  "by_src": {
+   "human": 0,
+   "sat": 123,
+   "cwa": 0
+  },
+  "base_rate": 0.0,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.0924,
+   "logit_s": 0.0,
+   "logit_sl": 0.0,
+   "logit_sls": 0.0,
+   "iso": 0.0004,
+   "logit_fac": 0.0
+  },
+  "nowcast_brier_by_w": {
+   "0.0": 0.0,
+   "0.25": 0.0,
+   "0.5": 0.0,
+   "0.75": 0.0,
+   "1.0": 0.0
+  },
+  "oos": true,
+  "brier": 0.0,
+  "BSS": null,
+  "AUC": null,
+  "by_lead": {
+   "3": {
+    "n": 62,
+    "mean_p": 0.002,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "12": {
+    "n": 36,
+    "mean_p": 0.001,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 98,
+    "mean_p": 0.001,
+    "obs": 0.0
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": 0.001,
+   "alert": false
+  }
+ },
+ "sea_of_clouds": {
+  "snapshots": 188,
+  "events": 40,
+  "by_src": {
+   "human": 0,
+   "sat": 0,
+   "cwa": 40
+  },
+  "base_rate": 0.325,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.3033,
+   "logit_s": 0.2798,
+   "logit_sl": 0.2784,
+   "logit_sls": 0.2789,
+   "iso": 0.2802
+  },
+  "oos": true,
+  "brier": 0.2784,
+  "BSS": -0.114,
+  "AUC": 0.625,
+  "by_lead": {
+   "3": {
+    "n": 14,
+    "mean_p": 0.402,
+    "obs": 0.357,
+    "brier": 0.1833,
+    "POD": 0.6,
+    "FAR": 0.4,
+    "CSI": 0.43
+   },
+   "6": {
+    "n": 5,
+    "mean_p": 0.372,
+    "obs": 0.8,
+    "brier": 0.3871,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "12": {
+    "n": 18,
+    "mean_p": 0.22,
+    "obs": 0.444,
+    "brier": 0.3084,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 14,
+    "mean_p": 0.121,
+    "obs": 0.214
+   },
+   {
+    "bin": "20-40%",
+    "n": 11,
+    "mean_p": 0.295,
+    "obs": 0.818
+   },
+   {
+    "bin": "40-60%",
+    "n": 7,
+    "mean_p": 0.46,
+    "obs": 0.286
+   },
+   {
+    "bin": "60-80%",
+    "n": 5,
+    "mean_p": 0.659,
+    "obs": 0.6
+   }
+  ],
+  "drift": {
+   "recent_events": 20,
+   "mean_p_minus_obs": -0.15,
+   "alert": false
+  }
+ },
+ "ryuli": {
+  "snapshots": 258,
+  "events": 100,
+  "by_src": {
+   "human": 0,
+   "sat": 0,
+   "cwa": 100
+  },
+  "base_rate": 0.38,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.3058,
+   "logit_s": 0.2269,
+   "logit_sl": 0.2271,
+   "logit_sls": 0.2176,
+   "iso": 0.2582
+  },
+  "oos": true,
+  "brier": 0.2176,
+  "BSS": 0.093,
+  "AUC": 0.667,
+  "by_lead": {
+   "1": {
+    "n": 66,
+    "mean_p": 0.382,
+    "obs": 0.409,
+    "brier": 0.2192,
+    "POD": 0.74,
+    "FAR": 0.46,
+    "CSI": 0.45
+   },
+   "3": {
+    "n": 13,
+    "mean_p": 0.432,
+    "obs": 0.462,
+    "brier": 0.2235,
+    "POD": 0.67,
+    "FAR": 0.43,
+    "CSI": 0.44
+   },
+   "6": {
+    "n": 11,
+    "mean_p": 0.401,
+    "obs": 0.182,
+    "brier": 0.1925,
+    "POD": 1.0,
+    "FAR": 0.78,
+    "CSI": 0.22
+   },
+   "18": {
+    "n": 7,
+    "mean_p": 0.33,
+    "obs": 0.571,
+    "brier": 0.306,
+    "POD": 0.5,
+    "FAR": 0.5,
+    "CSI": 0.33
+   }
+  },
+  "reliability": [
+   {
+    "bin": "20-40%",
+    "n": 68,
+    "mean_p": 0.335,
+    "obs": 0.338
+   },
+   {
+    "bin": "40-60%",
+    "n": 25,
+    "mean_p": 0.45,
+    "obs": 0.4
+   },
+   {
+    "bin": "60-80%",
+    "n": 6,
+    "mean_p": 0.641,
+    "obs": 1.0
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": -0.012,
+   "alert": false
+  }
+ },
+ "_global": {
+  "detector": {
+   "ratio_thr": 1.4,
+   "tau": 0.4
+  },
+  "detector_BA_vs_human": null,
+  "truth_w": {
+   "human": 1.0,
+   "sat": 0.5,
+   "cwa": 0.6
+  },
+  "human_labels": 0,
+  "truth_rows": 538
+ }
+}

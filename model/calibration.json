@@ -1,0 +1,198 @@
+{
+ "updated": "2026-12-05T17:31+00:00",
+ "_sig": [
+  538,
+  0,
+  0
+ ],
+ "detector": {
+  "ratio_thr": 1.4,
+  "tau": 0.4
+ },
+ "truth_w": {
+  "human": 1.0,
+  "sat": 0.5,
+  "cwa": 0.6
+ },
+ "sunset": {
+  "champion": "logit_fac",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead",
+    "f_canvas",
+    "f_overhead_open",
+    "f_air",
+    "f_light_path",
+    "f_color"
+   ],
+   "beta": [
+    -8.1939,
+    5.8759,
+    -0.0233,
+    0.0732,
+    0.0118,
+    0.0022,
+    0.016,
+    0.0075
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.2367,
+   "icon_seamless": 0.5184,
+   "gfs_seamless": 0.2449
+  },
+  "nowcast_w": {
+   "short": 1.0
+  }
+ },
+ "sunrise": {
+  "champion": "logit_fac",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead",
+    "f_canvas",
+    "f_overhead_open",
+    "f_air",
+    "f_light_path",
+    "f_color"
+   ],
+   "beta": [
+    -8.4677,
+    5.836,
+    -0.0189,
+    0.0623,
+    0.0102,
+    0.0036,
+    0.0133,
+    0.0085
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.2555,
+   "icon_seamless": 0.5894,
+   "gfs_seamless": 0.1551
+  },
+  "nowcast_w": {
+   "short": 1.0
+  }
+ },
+ "sea_of_clouds": {
+  "champion": "logit_sl",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead"
+   ],
+   "beta": [
+    -1.7931,
+    5.9537,
+    0.3556
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.4448,
+   "icon_seamless": 0.3279,
+   "gfs_seamless": 0.2273
+  }
+ },
+ "ryuli": {
+  "champion": "logit_sls",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead",
+    "site:alishan_shizhuo",
+    "site:alishan_xiding",
+    "site:n22818e120423",
+    "site:n23100e121000",
+    "site:n23222e121317",
+    "site:n23275e120957",
+    "site:n23424e120653",
+    "site:n23478e120701",
+    "site:n23505e120695",
+    "site:n23515e120704",
+    "site:n23560e120598",
+    "site:n23570e120622",
+    "site:n23584e120618",
+    "site:n23679e120763",
+    "site:n23829e120832",
+    "site:n23889e120634",
+    "site:n23904e120907",
+    "site:n23951e120886",
+    "site:n23952e121014",
+    "site:n23967e120989",
+    "site:n24058e121164",
+    "site:n24140e121275",
+    "site:n24180e121490",
+    "site:n24389e120822",
+    "site:n24496e121535",
+    "site:n24506e121607",
+    "site:n24699e121140",
+    "site:n24938e121520",
+    "site:n24960e121595",
+    "site:n25072e121782",
+    "site:n25107e121866",
+    "site:n25129e121607",
+    "site:n25136e121427",
+    "site:n25171e121553",
+    "site:n25174e121559",
+    "site:n25177e121521",
+    "site:qingjing"
+   ],
+   "beta": [
+    -0.7986,
+    4.8071,
+    -0.4309,
+    -0.2372,
+    -0.2078,
+    -0.1123,
+    0.1127,
+    0.0049,
+    -0.12,
+    -0.1364,
+    -0.1342,
+    0.1272,
+    -0.1323,
+    0.1743,
+    0.2501,
+    0.261,
+    -0.1412,
+    0.2896,
+    0.089,
+    0.2563,
+    0.1801,
+    -0.1481,
+    0.1217,
+    0.0045,
+    0.0529,
+    -0.0869,
+    0.1086,
+    0.2001,
+    0.0601,
+    -0.1181,
+    -0.1171,
+    -0.0698,
+    -0.1334,
+    -0.0693,
+    -0.1276,
+    0.012,
+    0.0183,
+    0.0106,
+    0.0193,
+    -0.2575
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.4067,
+   "icon_seamless": 0.3536,
+   "gfs_seamless": 0.2396
+  },
+  "thr_hi": 0.35
+ }
+}

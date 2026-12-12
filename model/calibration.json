@@ -1,0 +1,123 @@
+{
+ "updated": "2026-12-12T19:50+00:00",
+ "_sig": [
+  1082,
+  0,
+  0
+ ],
+ "detector": {
+  "ratio_thr": 1.4,
+  "tau": 0.4
+ },
+ "truth_w": {
+  "human": 1.0,
+  "sat": 0.5,
+  "cwa": 0.6
+ },
+ "sunset": {
+  "champion": "logit_fac",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead",
+    "f_canvas",
+    "f_overhead_open",
+    "f_air",
+    "f_light_path",
+    "f_color"
+   ],
+   "beta": [
+    -8.4061,
+    5.8862,
+    -0.0204,
+    0.0787,
+    0.0241,
+    0.0024,
+    0.0176,
+    0.0099
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.2822,
+   "icon_seamless": 0.438,
+   "gfs_seamless": 0.2798
+  },
+  "nowcast_w": {
+   "short": 1.0
+  }
+ },
+ "sunrise": {
+  "champion": "logit_fac",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead",
+    "f_canvas",
+    "f_overhead_open",
+    "f_air",
+    "f_light_path",
+    "f_color"
+   ],
+   "beta": [
+    -8.8587,
+    5.8562,
+    -0.0225,
+    0.0774,
+    0.0181,
+    0.0043,
+    0.019,
+    0.0109
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.2672,
+   "icon_seamless": 0.4967,
+   "gfs_seamless": 0.2361
+  },
+  "nowcast_w": {
+   "short": 1.0
+  }
+ },
+ "sea_of_clouds": {
+  "champion": "logit_sl",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s",
+    "lead"
+   ],
+   "beta": [
+    -1.8831,
+    6.258,
+    0.8561
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.4245,
+   "icon_seamless": 0.3436,
+   "gfs_seamless": 0.2319
+  },
+  "thr_hi": 0.55
+ },
+ "ryuli": {
+  "champion": "prior",
+  "model": {
+   "kind": "logit",
+   "names": [
+    "s"
+   ],
+   "beta": [
+    -2.52,
+    6.0
+   ]
+  },
+  "model_weights": {
+   "ecmwf_ifs025": 0.326,
+   "icon_seamless": 0.3824,
+   "gfs_seamless": 0.2917
+  },
+  "thr_hi": 0.3
+ }
+}

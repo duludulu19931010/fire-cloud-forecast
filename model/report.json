@@ -1,0 +1,390 @@
+{
+ "sunset": {
+  "snapshots": 227,
+  "events": 216,
+  "by_src": {
+   "human": 0,
+   "sat": 216,
+   "cwa": 0
+  },
+  "base_rate": 0.0,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.0219,
+   "logit_s": 0.0,
+   "logit_sl": 0.0,
+   "logit_sls": 0.0,
+   "iso": 0.0004,
+   "logit_fac": 0.0
+  },
+  "nowcast_brier_by_w": {
+   "0.0": 0.0,
+   "0.25": 0.0,
+   "0.5": 0.0,
+   "0.75": 0.0,
+   "1.0": 0.0
+  },
+  "oos": true,
+  "brier": 0.0,
+  "BSS": null,
+  "AUC": null,
+  "by_lead": {
+   "1": {
+    "n": 43,
+    "mean_p": 0.001,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "3": {
+    "n": 13,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "6": {
+    "n": 52,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 108,
+    "mean_p": 0.0,
+    "obs": 0.0
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": 0.001,
+   "alert": false
+  }
+ },
+ "sunrise": {
+  "snapshots": 580,
+  "events": 299,
+  "by_src": {
+   "human": 0,
+   "sat": 299,
+   "cwa": 0
+  },
+  "base_rate": 0.0,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.0247,
+   "logit_s": 0.0,
+   "logit_sl": 0.0,
+   "logit_sls": 0.0,
+   "iso": 0.0004,
+   "logit_fac": 0.0
+  },
+  "nowcast_brier_by_w": {
+   "0.0": 0.0,
+   "0.25": 0.0,
+   "0.5": 0.0,
+   "0.75": 0.0,
+   "1.0": 0.0
+  },
+  "oos": true,
+  "brier": 0.0,
+  "BSS": null,
+  "AUC": null,
+  "by_lead": {
+   "1": {
+    "n": 6,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "3": {
+    "n": 73,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "6": {
+    "n": 43,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "12": {
+    "n": 72,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "18": {
+    "n": 98,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   },
+   "24": {
+    "n": 36,
+    "mean_p": 0.0,
+    "obs": 0.0,
+    "brier": 0.0,
+    "POD": null,
+    "FAR": null,
+    "CSI": null
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 322,
+    "mean_p": 0.0,
+    "obs": 0.0
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": 0.0,
+   "alert": false
+  }
+ },
+ "sea_of_clouds": {
+  "snapshots": 639,
+  "events": 100,
+  "by_src": {
+   "human": 0,
+   "sat": 0,
+   "cwa": 100
+  },
+  "base_rate": 0.4,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.2272,
+   "logit_s": 0.2082,
+   "logit_sl": 0.206,
+   "logit_sls": 0.2057,
+   "iso": 0.2343
+  },
+  "oos": true,
+  "brier": 0.206,
+  "BSS": 0.17,
+  "AUC": 0.718,
+  "by_lead": {
+   "1": {
+    "n": 50,
+    "mean_p": 0.48,
+    "obs": 0.46,
+    "brier": 0.0829,
+    "POD": 0.96,
+    "FAR": 0.04,
+    "CSI": 0.92
+   },
+   "3": {
+    "n": 50,
+    "mean_p": 0.563,
+    "obs": 0.46,
+    "brier": 0.18,
+    "POD": 0.91,
+    "FAR": 0.34,
+    "CSI": 0.62
+   },
+   "12": {
+    "n": 31,
+    "mean_p": 0.273,
+    "obs": 0.516,
+    "brier": 0.346,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "18": {
+    "n": 28,
+    "mean_p": 0.233,
+    "obs": 0.429,
+    "brier": 0.3234,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "24": {
+    "n": 8,
+    "mean_p": 0.552,
+    "obs": 0.25,
+    "brier": 0.3372,
+    "POD": 0.5,
+    "FAR": 0.8,
+    "CSI": 0.17
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 44,
+    "mean_p": 0.16,
+    "obs": 0.273
+   },
+   {
+    "bin": "20-40%",
+    "n": 43,
+    "mean_p": 0.28,
+    "obs": 0.326
+   },
+   {
+    "bin": "40-60%",
+    "n": 27,
+    "mean_p": 0.493,
+    "obs": 0.407
+   },
+   {
+    "bin": "60-80%",
+    "n": 37,
+    "mean_p": 0.702,
+    "obs": 0.649
+   },
+   {
+    "bin": "80-100%",
+    "n": 16,
+    "mean_p": 0.827,
+    "obs": 0.938
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": -0.071,
+   "alert": false
+  }
+ },
+ "ryuli": {
+  "snapshots": 794,
+  "events": 324,
+  "by_src": {
+   "human": 0,
+   "sat": 0,
+   "cwa": 324
+  },
+  "base_rate": 0.247,
+  "decision": "沿用現任",
+  "walk_forward_brier": {
+   "prior": 0.1026,
+   "logit_s": 0.1414,
+   "logit_sl": 0.1366,
+   "logit_sls": 0.1367,
+   "iso": 0.1537
+  },
+  "oos": true,
+  "brier": 0.1026,
+  "BSS": 0.009,
+  "AUC": 0.528,
+  "by_lead": {
+   "1": {
+    "n": 138,
+    "mean_p": 0.102,
+    "obs": 0.138,
+    "brier": 0.1207,
+    "POD": 0.0,
+    "FAR": 1.0,
+    "CSI": 0.0
+   },
+   "3": {
+    "n": 47,
+    "mean_p": 0.095,
+    "obs": 0.064,
+    "brier": 0.0599,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "6": {
+    "n": 38,
+    "mean_p": 0.095,
+    "obs": 0.132,
+    "brier": 0.1312,
+    "POD": 0.0,
+    "FAR": 1.0,
+    "CSI": 0.0
+   },
+   "12": {
+    "n": 39,
+    "mean_p": 0.171,
+    "obs": 0.103,
+    "brier": 0.119,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "18": {
+    "n": 52,
+    "mean_p": 0.098,
+    "obs": 0.077,
+    "brier": 0.0575,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   },
+   "24": {
+    "n": 41,
+    "mean_p": 0.125,
+    "obs": 0.073,
+    "brier": 0.1089,
+    "POD": 0.0,
+    "FAR": null,
+    "CSI": 0.0
+   }
+  },
+  "reliability": [
+   {
+    "bin": "0-20%",
+    "n": 329,
+    "mean_p": 0.099,
+    "obs": 0.094
+   },
+   {
+    "bin": "20-40%",
+    "n": 26,
+    "mean_p": 0.249,
+    "obs": 0.269
+   }
+  ],
+  "drift": {
+   "recent_events": 25,
+   "mean_p_minus_obs": 0.038,
+   "alert": false
+  }
+ },
+ "_global": {
+  "detector": {
+   "ratio_thr": 1.4,
+   "tau": 0.4
+  },
+  "detector_BA_vs_human": null,
+  "truth_w": {
+   "human": 1.0,
+   "sat": 0.5,
+   "cwa": 0.6
+  },
+  "human_labels": 0,
+  "truth_rows": 1082
+ }
+}
